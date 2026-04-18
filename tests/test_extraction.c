@@ -2259,6 +2259,49 @@ TEST(go_uses_any_not_set) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════
+ * Part A: method_signature extraction (TypeScript interface methods)
+ * ═══════════════════════════════════════════════════════════════════ */
+
+/* Single interface method declaration extracted as Method node (not Function). */
+TEST(ts_interface_method_single) {
+    CBMFileResult *r = extract("interface Repo<T> { findById(id: number): T; }\n",
+                               CBM_LANG_TYPESCRIPT, "t", "repo.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Method", "findById"));
+    /* Must NOT produce a ghost Function node alongside the Method node. */
+    ASSERT_FALSE(has_def(r, "Function", "findById"));
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Multiple interface method declarations, all extracted as Method nodes. */
+TEST(ts_interface_method_multiple) {
+    CBMFileResult *r = extract("interface Svc { start(): void; stop(): void; status(): string; }\n",
+                               CBM_LANG_TYPESCRIPT, "t", "svc.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Method", "start"));
+    ASSERT(has_def(r, "Method", "stop"));
+    ASSERT(has_def(r, "Method", "status"));
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Class method_definition still extracted as Method (regression check). */
+TEST(ts_class_method_definition_unchanged) {
+    CBMFileResult *r =
+        extract("class MyService { run(): void {} compute(x: number): number { return x; } }\n",
+                CBM_LANG_TYPESCRIPT, "t", "svc.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Method", "run"));
+    ASSERT(has_def(r, "Method", "compute"));
+    cbm_free_result(r);
+    PASS();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
  * Suite
  * ═══════════════════════════════════════════════════════════════════ */
 
@@ -2467,6 +2510,11 @@ SUITE(extraction) {
     RUN_TEST(ts_uses_any_negative_anybody);
     RUN_TEST(tsx_uses_any);
     RUN_TEST(go_uses_any_not_set);
+
+    /* method_signature extraction (TypeScript interface methods) */
+    RUN_TEST(ts_interface_method_single);
+    RUN_TEST(ts_interface_method_multiple);
+    RUN_TEST(ts_class_method_definition_unchanged);
 
     cbm_shutdown();
 }

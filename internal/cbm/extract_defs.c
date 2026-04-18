@@ -3403,7 +3403,8 @@ static void push_class_body_children(TSNode node, const CBMLangSpec *spec, walk_
         const char *ck = ts_node_type(child);
         if (strcmp(ck, "field_declaration_list") == 0 || strcmp(ck, "class_body") == 0 ||
             strcmp(ck, "declaration_list") == 0 || strcmp(ck, "body") == 0 ||
-            strcmp(ck, "block") == 0 || strcmp(ck, "suite") == 0) {
+            strcmp(ck, "block") == 0 || strcmp(ck, "suite") == 0 ||
+            strcmp(ck, "object_type") == 0) { /* TypeScript interface/type body */
             push_nested_class_nodes(child, spec, stack, top, new_enclosing);
             return;
         }
