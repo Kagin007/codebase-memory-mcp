@@ -211,6 +211,14 @@ static void build_def_props(char *buf, size_t bufsize, const CBMDefinition *def)
         append_json_string(buf, bufsize, &pos, "bt", def->body_tokens);
     }
 
+    /* uses_any — only serialized when true (TypeScript/TSX; omitted when false) */
+    if (def->uses_any && pos + CBM_SZ_32 < bufsize) {
+        int w = snprintf(buf + pos, bufsize - pos, ",\"uses_any\":true");
+        if (w > 0 && pos + (size_t)w < bufsize) {
+            pos += (size_t)w;
+        }
+    }
+
     if (pos < bufsize - SKIP_ONE) {
         buf[pos] = '}';
         buf[pos + SKIP_ONE] = '\0';

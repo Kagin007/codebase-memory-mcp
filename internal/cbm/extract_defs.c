@@ -1551,6 +1551,30 @@ static void resolve_cpp_trailing_return(CBMArena *a, TSNode func_node, const cha
     }
 }
 
+/* Check if a type annotation string contains the TypeScript keyword "any" as a
+ * whole word.  Word boundary: characters adjacent to the match must not be
+ * alphanumeric or underscore.
+ *
+ * Positive examples:  "any", "any[]", "any | string", "Array<any>"
+ * Negative examples:  "many", "anybody", "MyCustomAny", NULL, ""
+ */
+static bool type_text_uses_any(const char *s) {
+    if (!s || !s[0]) {
+        return false;
+    }
+    const char *p = s;
+    while ((p = strstr(p, "any")) != NULL) {
+        bool left_ok = (p == s) || ((!isalnum((unsigned char)p[-1])) && (p[-1] != '_'));
+        char r = p[3];
+        bool right_ok = (r == '\0') || (!isalnum((unsigned char)r) && r != '_');
+        if (left_ok && right_ok) {
+            return true;
+        }
+        p += 3;
+    }
+    return false;
+}
+
 static void extract_func_def(CBMExtractCtx *ctx, TSNode node, const CBMLangSpec *spec) {
     CBMArena *a = ctx->arena;
 
@@ -1635,6 +1659,21 @@ static void extract_func_def(CBMExtractCtx *ctx, TSNode node, const CBMLangSpec 
         ctx->language == CBM_LANG_TSX) {
         if (is_js_exported(node)) {
             def.is_entry_point = true;
+        }
+    }
+
+    // uses_any: TypeScript/TSX only — check param_types and return_type for "any" as a word
+    if (ctx->language == CBM_LANG_TYPESCRIPT || ctx->language == CBM_LANG_TSX) {
+        if (type_text_uses_any(def.return_type)) {
+            def.uses_any = true;
+        }
+        if (!def.uses_any && def.param_types) {
+            for (int pi = 0; def.param_types[pi]; pi++) {
+                if (type_text_uses_any(def.param_types[pi])) {
+                    def.uses_any = true;
+                    break;
+                }
+            }
         }
     }
 
@@ -2080,6 +2119,21 @@ static void push_method_def(CBMExtractCtx *ctx, TSNode child, const char *class_
 
     // MinHash fingerprint
     compute_fingerprint(ctx, &def, child);
+
+    // uses_any: TypeScript/TSX only — check param_types and return_type for "any" as a word
+    if (ctx->language == CBM_LANG_TYPESCRIPT || ctx->language == CBM_LANG_TSX) {
+        if (type_text_uses_any(def.return_type)) {
+            def.uses_any = true;
+        }
+        if (!def.uses_any && def.param_types) {
+            for (int pi = 0; def.param_types[pi]; pi++) {
+                if (type_text_uses_any(def.param_types[pi])) {
+                    def.uses_any = true;
+                    break;
+                }
+            }
+        }
+    }
 
     cbm_defs_push(&ctx->result->defs, a, def);
 }
