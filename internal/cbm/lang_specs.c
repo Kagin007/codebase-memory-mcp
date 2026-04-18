@@ -243,6 +243,7 @@ static const char *ts_class_types[] = {"class_declaration",
                                        "type_alias_declaration",
                                        "internal_module",
                                        NULL};
+static const char *ts_field_types[] = {"property_signature", NULL};
 static const char *ts_decorator_types[] = {"decorator", NULL};
 
 // ==================== RUST ====================
@@ -1499,15 +1500,15 @@ static const CBMLangSpec lang_specs[CBM_LANG_COUNT] = {
 
     // CBM_LANG_TYPESCRIPT
     [CBM_LANG_TYPESCRIPT] =
-        {CBM_LANG_TYPESCRIPT, ts_func_types, ts_class_types, empty_types, js_module_types,
+        {CBM_LANG_TYPESCRIPT, ts_func_types, ts_class_types, ts_field_types, js_module_types,
          js_call_types, js_import_types, js_import_types, js_branch_types, js_var_types,
          (const char *[]){"assignment_expression", "augmented_assignment_expression", NULL},
          js_throw_types, NULL, ts_decorator_types, NULL, ts_env_members, tree_sitter_typescript},
 
     // CBM_LANG_TSX
     [CBM_LANG_TSX] =
-        {CBM_LANG_TSX, ts_func_types, ts_class_types, empty_types, js_module_types, js_call_types,
-         js_import_types, js_import_types, js_branch_types, js_var_types,
+        {CBM_LANG_TSX, ts_func_types, ts_class_types, ts_field_types, js_module_types,
+         js_call_types, js_import_types, js_import_types, js_branch_types, js_var_types,
          (const char *[]){"assignment_expression", "augmented_assignment_expression", NULL},
          js_throw_types, NULL, ts_decorator_types, NULL, ts_env_members, tree_sitter_tsx},
 

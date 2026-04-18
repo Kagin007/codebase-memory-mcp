@@ -3279,6 +3279,19 @@ static void extract_class_fields(CBMExtractCtx *ctx, TSNode class_node, const ch
 
         const char *field_qn = cbm_arena_sprintf(a, "%s.%s", class_qn, name);
 
+        /* Detect optional marker "?" — it is an unnamed token child of property_signature. */
+        bool is_optional = false;
+        if (ctx->language == CBM_LANG_TYPESCRIPT || ctx->language == CBM_LANG_TSX) {
+            uint32_t nc = ts_node_child_count(child);
+            for (uint32_t j = 0; j < nc; j++) {
+                TSNode ch = ts_node_child(child, j);
+                if (strcmp(ts_node_type(ch), "?") == 0) {
+                    is_optional = true;
+                    break;
+                }
+            }
+        }
+
         CBMDefinition def;
         memset(&def, 0, sizeof(def));
         def.name = name;
@@ -3290,6 +3303,7 @@ static void extract_class_fields(CBMExtractCtx *ctx, TSNode class_node, const ch
         def.start_line = ts_node_start_point(child).row + TS_LINE_OFFSET;
         def.end_line = ts_node_end_point(child).row + TS_LINE_OFFSET;
         def.is_exported = cbm_is_exported(name, ctx->language);
+        def.is_optional = is_optional;
 
         cbm_defs_push(&ctx->result->defs, a, def);
     }
