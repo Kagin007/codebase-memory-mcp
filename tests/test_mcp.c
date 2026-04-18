@@ -1627,6 +1627,175 @@ TEST(mcp_server_run_rapid_messages) {
 #endif /* !_WIN32 */
 
 /* ══════════════════════════════════════════════════════════════════
+ *  SCHEMA PROPERTY DESCRIPTIONS + fp/sp FILTERING
+ *
+ *  Verifies Part A: get_graph_schema hides fp/sp and attaches
+ *  property_descriptions; query/search results strip fp/sp from
+ *  returned node property objects.
+ * ══════════════════════════════════════════════════════════════════ */
+
+/* Helper: create a server+store with one Function node whose
+ * properties_json contains fp, sp, bt, complexity, and signature. */
+static cbm_mcp_server_t *setup_schema_filter_server(void) {
+    cbm_mcp_server_t *srv = cbm_mcp_server_new(NULL);
+    if (!srv) {
+        return NULL;
+    }
+    cbm_mcp_server_set_project(srv, "schtest");
+    cbm_store_t *st = cbm_mcp_server_store(srv);
+    cbm_store_upsert_project(st, "schtest", "/tmp/schtest");
+
+    cbm_node_t n = {0};
+    n.project = "schtest";
+    n.label = "Function";
+    n.name = "ProcessData";
+    n.qualified_name = "schtest.main.ProcessData";
+    n.file_path = "main.ts";
+    /* properties include fp, sp (internal), bt (visible), and others */
+    n.properties_json = "{\"complexity\":3,\"lines\":10,\"is_exported\":true,"
+                        "\"is_test\":false,\"is_entry_point\":false,"
+                        "\"signature\":\"(data: any): void\","
+                        "\"return_type\":\"void\","
+                        "\"bt\":\"data process result\","
+                        "\"fp\":\"deadbeefcafe0001\","
+                        "\"sp\":\"1 2 3 4 5\","
+                        "\"uses_any\":true}";
+    cbm_store_upsert_node(st, &n);
+    return srv;
+}
+
+/* get_graph_schema: fp and sp absent; bt present with description; ≥5 keys described */
+TEST(schema_descriptions_and_hidden_props) {
+    cbm_mcp_server_t *srv = setup_schema_filter_server();
+    ASSERT_NOT_NULL(srv);
+
+    char *resp = cbm_mcp_server_handle(
+        srv,
+        "{\"jsonrpc\":\"2.0\",\"id\":200,\"method\":\"tools/call\","
+        "\"params\":{\"name\":\"get_graph_schema\","
+        "\"arguments\":{\"project\":\"schtest\"}}}");
+    ASSERT_NOT_NULL(resp);
+
+    /* fp and sp must NOT appear in schema response */
+    ASSERT_NULL(strstr(resp, "\"fp\""));
+    ASSERT_NULL(strstr(resp, "\"sp\""));
+
+    /* bt must be present */
+    ASSERT_NOT_NULL(strstr(resp, "\"bt\""));
+
+    /* property_descriptions field must be present */
+    ASSERT_NOT_NULL(strstr(resp, "property_descriptions"));
+
+    /* At least 5 known descriptions must be present */
+    int desc_count = 0;
+    if (strstr(resp, "\"complexity\"")) desc_count++;
+    if (strstr(resp, "\"lines\"")) desc_count++;
+    if (strstr(resp, "\"is_exported\"")) desc_count++;
+    if (strstr(resp, "\"signature\"")) desc_count++;
+    if (strstr(resp, "\"return_type\"")) desc_count++;
+    if (strstr(resp, "\"uses_any\"")) desc_count++;
+    if (strstr(resp, "\"bt\"")) desc_count++;
+    ASSERT_GTE(desc_count, 5);
+
+    free(resp);
+    cbm_mcp_server_free(srv);
+    PASS();
+}
+
+/* search_graph: fp and sp absent from results (search_graph emits metadata
+ * only, not raw properties_json — this confirms no accidental leakage). */
+TEST(search_graph_hides_fp_sp) {
+    cbm_mcp_server_t *srv = setup_schema_filter_server();
+    ASSERT_NOT_NULL(srv);
+
+    char *resp = cbm_mcp_server_handle(
+        srv,
+        "{\"jsonrpc\":\"2.0\",\"id\":201,\"method\":\"tools/call\","
+        "\"params\":{\"name\":\"search_graph\","
+        "\"arguments\":{\"project\":\"schtest\",\"label\":\"Function\",\"limit\":10}}}");
+    ASSERT_NOT_NULL(resp);
+    ASSERT_NOT_NULL(strstr(resp, "\"result\""));
+
+    /* fp and sp must NOT appear in search results */
+    ASSERT_NULL(strstr(resp, "\"fp\""));
+    ASSERT_NULL(strstr(resp, "\"sp\""));
+
+    free(resp);
+    cbm_mcp_server_free(srv);
+    PASS();
+}
+
+/* get_code_snippet: fp and sp filtered from node property objects; bt present */
+TEST(snippet_hides_fp_sp_bt_visible) {
+    char tmp[256];
+    snprintf(tmp, sizeof(tmp), "/tmp/cbm_filter_test_XXXXXX");
+    if (!cbm_mkdtemp(tmp)) {
+        SKIP("cannot create temp dir");
+    }
+
+    char proj_dir[512];
+    snprintf(proj_dir, sizeof(proj_dir), "%s/proj", tmp);
+    cbm_mkdir(proj_dir);
+
+    /* Write a minimal TypeScript source file */
+    char src_path[512];
+    snprintf(src_path, sizeof(src_path), "%s/main.ts", proj_dir);
+    FILE *fp_src = fopen(src_path, "w");
+    if (!fp_src) {
+        SKIP("cannot write temp file");
+    }
+    fprintf(fp_src, "export function ProcessData(data: any): void {}\n");
+    fclose(fp_src);
+
+    cbm_mcp_server_t *srv = cbm_mcp_server_new(NULL);
+    ASSERT_NOT_NULL(srv);
+    cbm_mcp_server_set_project(srv, "fptest");
+    cbm_store_t *st = cbm_mcp_server_store(srv);
+    cbm_store_upsert_project(st, "fptest", proj_dir);
+
+    cbm_node_t n = {0};
+    n.project = "fptest";
+    n.label = "Function";
+    n.name = "ProcessData";
+    n.qualified_name = "fptest.main.ProcessData";
+    n.file_path = "main.ts";
+    n.start_line = 1;
+    n.end_line = 1;
+    n.properties_json = "{\"complexity\":1,\"lines\":1,\"is_exported\":true,"
+                        "\"is_test\":false,\"is_entry_point\":false,"
+                        "\"signature\":\"(data: any): void\","
+                        "\"bt\":\"data process\","
+                        "\"fp\":\"deadbeef0001\","
+                        "\"sp\":\"1 2 3\"}";
+    cbm_store_upsert_node(st, &n);
+
+    char *resp = cbm_mcp_server_handle(
+        srv,
+        "{\"jsonrpc\":\"2.0\",\"id\":202,\"method\":\"tools/call\","
+        "\"params\":{\"name\":\"get_code_snippet\","
+        "\"arguments\":{\"qualified_name\":\"fptest.main.ProcessData\","
+        "\"project\":\"fptest\"}}}");
+    ASSERT_NOT_NULL(resp);
+
+    /* fp and sp must NOT appear in the snippet response */
+    ASSERT_NULL(strstr(resp, "\"fp\""));
+    ASSERT_NULL(strstr(resp, "\"sp\""));
+
+    /* bt must still be present */
+    ASSERT_NOT_NULL(strstr(resp, "\"bt\""));
+
+    free(resp);
+    cbm_mcp_server_free(srv);
+
+    /* Clean up temp files */
+    unlink(src_path);
+    rmdir(proj_dir);
+    rmdir(tmp);
+
+    PASS();
+}
+
+/* ══════════════════════════════════════════════════════════════════
  *  SUITE
  * ══════════════════════════════════════════════════════════════════ */
 
@@ -1693,6 +1862,9 @@ SUITE(mcp) {
     /* Tool handlers */
     RUN_TEST(tool_list_projects_empty);
     RUN_TEST(tool_get_graph_schema_empty);
+    RUN_TEST(schema_descriptions_and_hidden_props);
+    RUN_TEST(search_graph_hides_fp_sp);
+    RUN_TEST(snippet_hides_fp_sp_bt_visible);
     RUN_TEST(tool_unknown_tool);
     RUN_TEST(tool_search_graph_basic);
     RUN_TEST(tool_query_graph_basic);

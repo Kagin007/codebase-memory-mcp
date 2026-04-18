@@ -2134,6 +2134,131 @@ TEST(python_regular_module_qn_unchanged) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════
+ * uses_any signal (TypeScript/TSX only)
+ * ═══════════════════════════════════════════════════════════════════ */
+
+/* Helper: find def by name and return uses_any flag (-1 if not found). */
+static int get_uses_any(CBMFileResult *r, const char *name) {
+    for (int i = 0; i < r->defs.count; i++) {
+        if (strcmp(r->defs.items[i].name, name) == 0) {
+            return r->defs.items[i].uses_any ? 1 : 0;
+        }
+    }
+    return -1; /* not found */
+}
+
+/* any as plain param type */
+TEST(ts_uses_any_param) {
+    CBMFileResult *r = extract("function f(x: any): void {}\n", CBM_LANG_TYPESCRIPT, "t", "f.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "f"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* any as return type */
+TEST(ts_uses_any_return) {
+    CBMFileResult *r =
+        extract("function g(): any { return null; }\n", CBM_LANG_TYPESCRIPT, "t", "g.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "g"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* any[] in param */
+TEST(ts_uses_any_array_param) {
+    CBMFileResult *r =
+        extract("function h(items: any[]): void {}\n", CBM_LANG_TYPESCRIPT, "t", "h.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "h"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Array<any> in param */
+TEST(ts_uses_any_generic_param) {
+    CBMFileResult *r =
+        extract("function k(items: Array<any>): void {}\n", CBM_LANG_TYPESCRIPT, "t", "k.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "k"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* any | string union param */
+TEST(ts_uses_any_union_param) {
+    CBMFileResult *r =
+        extract("function m(x: any | string): void {}\n", CBM_LANG_TYPESCRIPT, "t", "m.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "m"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* No any — clean function (negative case) */
+TEST(ts_uses_any_negative_clean) {
+    CBMFileResult *r =
+        extract("function clean(x: string, y: number): boolean { return true; }\n",
+                CBM_LANG_TYPESCRIPT, "t", "clean.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "clean"), 0);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* "many" as identifier substring — must NOT match */
+TEST(ts_uses_any_negative_many) {
+    CBMFileResult *r =
+        extract("function proc(many: string): void {}\n", CBM_LANG_TYPESCRIPT, "t", "many.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "proc"), 0);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* "anybody" as identifier — must NOT match */
+TEST(ts_uses_any_negative_anybody) {
+    CBMFileResult *r =
+        extract("function check(anybody: string): void {}\n", CBM_LANG_TYPESCRIPT, "t", "ab.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "check"), 0);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* TSX: uses_any also works in TSX files */
+TEST(tsx_uses_any) {
+    CBMFileResult *r =
+        extract("function wrap(data: any): JSX.Element { return <div/>; }\n", CBM_LANG_TSX, "t",
+                "wrap.tsx");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "wrap"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Non-TS language: uses_any must remain false even if param is named "any" */
+TEST(go_uses_any_not_set) {
+    CBMFileResult *r =
+        extract("func Process(x string) error { return nil }\n", CBM_LANG_GO, "t", "p.go");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT_EQ(get_uses_any(r, "Process"), 0);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
  * Suite
  * ═══════════════════════════════════════════════════════════════════ */
 
@@ -2330,6 +2455,18 @@ SUITE(extraction) {
     RUN_TEST(python_init_nested_module_qn);
     RUN_TEST(js_index_module_qn_not_collide_with_folder);
     RUN_TEST(python_regular_module_qn_unchanged);
+
+    /* uses_any signal (TypeScript/TSX) */
+    RUN_TEST(ts_uses_any_param);
+    RUN_TEST(ts_uses_any_return);
+    RUN_TEST(ts_uses_any_array_param);
+    RUN_TEST(ts_uses_any_generic_param);
+    RUN_TEST(ts_uses_any_union_param);
+    RUN_TEST(ts_uses_any_negative_clean);
+    RUN_TEST(ts_uses_any_negative_many);
+    RUN_TEST(ts_uses_any_negative_anybody);
+    RUN_TEST(tsx_uses_any);
+    RUN_TEST(go_uses_any_not_set);
 
     cbm_shutdown();
 }

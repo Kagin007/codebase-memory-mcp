@@ -951,6 +951,62 @@ static char *handle_list_projects(cbm_mcp_server_t *srv, const char *args) {
     return result;
 }
 
+/* ── Agent-facing property filtering + descriptions ─────────────── */
+
+/* Properties hidden from agent-facing outputs (schema list and node property
+ * objects in query/search results).  They remain in the SQLite DB and are used
+ * for SIMILAR_TO edge generation — only the MCP surface filters them out.
+ * Single source of truth: add new hidden keys here only. */
+static bool prop_is_hidden(const char *key) {
+    return key && (strcmp(key, "fp") == 0 || strcmp(key, "sp") == 0);
+}
+
+/* Static description table for known property keys.
+ * Unknown keys (not in this table) are returned without a description. */
+static const struct {
+    const char *key;
+    const char *desc;
+} prop_desc_table[] = {
+    {"name", "Short symbol name."},
+    {"qualified_name", "Fully-qualified symbol name including project and file path segments."},
+    {"file_path", "Relative path to the file containing this symbol."},
+    {"start_line", "Line number where the symbol definition begins (1-based)."},
+    {"end_line", "Line number where the symbol definition ends (1-based)."},
+    {"bt", "Body tokens — space-separated unique identifiers from function/method body. "
+           "Useful for lightweight body-text search without fetching full source."},
+    {"complexity", "Cyclomatic complexity (branch count)."},
+    {"is_exported", "True if the symbol is exported/public."},
+    {"is_test", "True if the symbol is defined in a test file."},
+    {"is_entry_point", "True if the symbol is an entry point (e.g., main, route handler)."},
+    {"lines", "Line count of the definition."},
+    {"docstring", "Associated docstring or leading comment, if any."},
+    {"param_names", "Function/method parameter names."},
+    {"param_types",
+     "Function/method parameter types (source-text annotations; not type-inferred)."},
+    {"return_type", "Function/method return type (source-text annotation; not type-inferred)."},
+    {"signature", "Full function/method signature as source text."},
+    {"uses_any", "True if the function signature uses TypeScript 'any' type (TS/TSX only)."},
+    {"parent_class", "Qualified name of the enclosing class for method nodes."},
+    {"decorators", "Decorator or annotation names applied to the symbol."},
+    {"base_classes", "Base class or interface names (for class nodes)."},
+    {"route_path", "HTTP route path extracted from a framework decorator (e.g., '/api/users')."},
+    {"route_method", "HTTP method extracted from a framework decorator (e.g., 'POST')."},
+    {NULL, NULL},
+};
+
+/* Return the description for a property key, or NULL if unknown. */
+static const char *prop_description(const char *key) {
+    if (!key) {
+        return NULL;
+    }
+    for (int i = 0; prop_desc_table[i].key; i++) {
+        if (strcmp(prop_desc_table[i].key, key) == 0) {
+            return prop_desc_table[i].desc;
+        }
+    }
+    return NULL;
+}
+
 /* verify_project_indexed — returns a heap-allocated error JSON string when the
  * named project has not been indexed yet, or NULL when the project exists.
  * resolve_store uses cbm_store_open_path_query (no SQLITE_OPEN_CREATE), so
@@ -995,10 +1051,20 @@ static char *handle_get_graph_schema(cbm_mcp_server_t *srv, const char *args) {
         yyjson_mut_obj_add_str(doc, lbl, "label", schema.node_labels[i].label);
         yyjson_mut_obj_add_int(doc, lbl, "count", schema.node_labels[i].count);
         yyjson_mut_val *props = yyjson_mut_arr(doc);
+        yyjson_mut_val *descs = yyjson_mut_obj(doc);
         for (int j = 0; j < schema.node_labels[i].property_count; j++) {
-            yyjson_mut_arr_add_str(doc, props, schema.node_labels[i].properties[j]);
+            const char *pkey = schema.node_labels[i].properties[j];
+            if (prop_is_hidden(pkey)) {
+                continue; /* suppress fp and sp from agent-facing schema */
+            }
+            yyjson_mut_arr_add_str(doc, props, pkey);
+            const char *pdesc = prop_description(pkey);
+            if (pdesc) {
+                yyjson_mut_obj_add_str(doc, descs, pkey, pdesc);
+            }
         }
         yyjson_mut_obj_add_val(doc, lbl, "properties", props);
+        yyjson_mut_obj_add_val(doc, lbl, "property_descriptions", descs);
         yyjson_mut_arr_add_val(labels, lbl);
     }
     yyjson_mut_obj_add_val(doc, root, "node_labels", labels);
@@ -1009,10 +1075,20 @@ static char *handle_get_graph_schema(cbm_mcp_server_t *srv, const char *args) {
         yyjson_mut_obj_add_str(doc, typ, "type", schema.edge_types[i].type);
         yyjson_mut_obj_add_int(doc, typ, "count", schema.edge_types[i].count);
         yyjson_mut_val *eprops = yyjson_mut_arr(doc);
+        yyjson_mut_val *edescs = yyjson_mut_obj(doc);
         for (int j = 0; j < schema.edge_types[i].property_count; j++) {
-            yyjson_mut_arr_add_str(doc, eprops, schema.edge_types[i].properties[j]);
+            const char *pkey = schema.edge_types[i].properties[j];
+            if (prop_is_hidden(pkey)) {
+                continue;
+            }
+            yyjson_mut_arr_add_str(doc, eprops, pkey);
+            const char *pdesc = prop_description(pkey);
+            if (pdesc) {
+                yyjson_mut_obj_add_str(doc, edescs, pkey, pdesc);
+            }
         }
         yyjson_mut_obj_add_val(doc, typ, "properties", eprops);
+        yyjson_mut_obj_add_val(doc, typ, "property_descriptions", edescs);
         yyjson_mut_arr_add_val(types, typ);
     }
     yyjson_mut_obj_add_val(doc, root, "edge_types", types);
@@ -2385,6 +2461,9 @@ static yyjson_doc *enrich_node_properties(yyjson_mut_doc *doc, yyjson_mut_val *o
         const char *k = yyjson_get_str(key);
         if (!k) {
             continue;
+        }
+        if (prop_is_hidden(k)) {
+            continue; /* suppress fp and sp from agent-facing node property objects */
         }
         if (yyjson_is_str(val)) {
             yyjson_mut_obj_add_str(doc, obj, k, yyjson_get_str(val));
