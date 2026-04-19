@@ -219,6 +219,14 @@ static void build_def_props(char *buf, size_t bufsize, const CBMDefinition *def)
         }
     }
 
+    /* is_optional — only serialized when true (TypeScript/TSX fields; omitted when false) */
+    if (def->is_optional && pos + CBM_SZ_32 < bufsize) {
+        int w = snprintf(buf + pos, bufsize - pos, ",\"is_optional\":true");
+        if (w > 0 && pos + (size_t)w < bufsize) {
+            pos += (size_t)w;
+        }
+    }
+
     if (pos < bufsize - SKIP_ONE) {
         buf[pos] = '}';
         buf[pos + SKIP_ONE] = '\0';

@@ -199,6 +199,7 @@ typedef struct {
     bool is_test;
     bool is_entry_point;
     bool uses_any; /* TypeScript/TSX only: true if any param_type or return_type contains "any" */
+    bool is_optional; /* TypeScript/TSX only: true if field is optional (name?: Type) */
     const char *structural_profile; // AST structural profile (arena-allocated) or NULL
     const char *body_tokens; // space-separated raw identifier tokens from body (arena) or NULL
 } CBMDefinition;

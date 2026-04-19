@@ -754,8 +754,8 @@ TEST(swift_simple_call) {
 }
 
 TEST(swift_method_call) {
-    CBMFileResult *r = extract("class Foo {\n    func bar() { baz.run() }\n}\n", CBM_LANG_SWIFT,
-                               "t", "Foo.swift");
+    CBMFileResult *r =
+        extract("class Foo {\n    func bar() { baz.run() }\n}\n", CBM_LANG_SWIFT, "t", "Foo.swift");
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT(has_call(r, "baz.run"));
@@ -1684,10 +1684,10 @@ TEST(go_imports) {
 }
 
 TEST(java_imports) {
-    CBMFileResult *r =
-        extract("import java.util.List;\nimport java.util.ArrayList;\nimport static java.lang.Math.PI;\n"
-                "public class Foo {}\n",
-                CBM_LANG_JAVA, "t", "Foo.java");
+    CBMFileResult *r = extract(
+        "import java.util.List;\nimport java.util.ArrayList;\nimport static java.lang.Math.PI;\n"
+        "public class Foo {}\n",
+        CBM_LANG_JAVA, "t", "Foo.java");
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT_GT(r->imports.count, 0);
@@ -1697,10 +1697,10 @@ TEST(java_imports) {
 }
 
 TEST(rust_imports) {
-    CBMFileResult *r =
-        extract("use std::collections::HashMap;\nuse std::io::{self, Write};\nuse serde::Serialize;\n"
-                "fn main() {}\n",
-                CBM_LANG_RUST, "t", "main.rs");
+    CBMFileResult *r = extract(
+        "use std::collections::HashMap;\nuse std::io::{self, Write};\nuse serde::Serialize;\n"
+        "fn main() {}\n",
+        CBM_LANG_RUST, "t", "main.rs");
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT_GT(r->imports.count, 0);
@@ -1710,9 +1710,9 @@ TEST(rust_imports) {
 }
 
 TEST(c_imports) {
-    CBMFileResult *r =
-        extract("#include <stdio.h>\n#include <stdlib.h>\n#include \"mylib.h\"\n\nint main() { return 0; }\n",
-                CBM_LANG_C, "t", "main.c");
+    CBMFileResult *r = extract("#include <stdio.h>\n#include <stdlib.h>\n#include "
+                               "\"mylib.h\"\n\nint main() { return 0; }\n",
+                               CBM_LANG_C, "t", "main.c");
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT_GT(r->imports.count, 0);
@@ -1722,9 +1722,9 @@ TEST(c_imports) {
 }
 
 TEST(ruby_imports) {
-    CBMFileResult *r =
-        extract("require 'json'\nrequire 'net/http'\nrequire_relative 'helpers'\n\nclass Foo; end\n",
-                CBM_LANG_RUBY, "t", "app.rb");
+    CBMFileResult *r = extract(
+        "require 'json'\nrequire 'net/http'\nrequire_relative 'helpers'\n\nclass Foo; end\n",
+        CBM_LANG_RUBY, "t", "app.rb");
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT_GT(r->imports.count, 0);
@@ -1734,9 +1734,9 @@ TEST(ruby_imports) {
 }
 
 TEST(lua_imports) {
-    CBMFileResult *r =
-        extract("local json = require(\"dkjson\")\nlocal http = require(\"socket.http\")\n\nlocal function greet() end\n",
-                CBM_LANG_LUA, "t", "main.lua");
+    CBMFileResult *r = extract("local json = require(\"dkjson\")\nlocal http = "
+                               "require(\"socket.http\")\n\nlocal function greet() end\n",
+                               CBM_LANG_LUA, "t", "main.lua");
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT_GT(r->imports.count, 0);
@@ -2203,9 +2203,8 @@ TEST(ts_uses_any_union_param) {
 
 /* No any — clean function (negative case) */
 TEST(ts_uses_any_negative_clean) {
-    CBMFileResult *r =
-        extract("function clean(x: string, y: number): boolean { return true; }\n",
-                CBM_LANG_TYPESCRIPT, "t", "clean.ts");
+    CBMFileResult *r = extract("function clean(x: string, y: number): boolean { return true; }\n",
+                               CBM_LANG_TYPESCRIPT, "t", "clean.ts");
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT_EQ(get_uses_any(r, "clean"), 0);
@@ -2237,9 +2236,8 @@ TEST(ts_uses_any_negative_anybody) {
 
 /* TSX: uses_any also works in TSX files */
 TEST(tsx_uses_any) {
-    CBMFileResult *r =
-        extract("function wrap(data: any): JSX.Element { return <div/>; }\n", CBM_LANG_TSX, "t",
-                "wrap.tsx");
+    CBMFileResult *r = extract("function wrap(data: any): JSX.Element { return <div/>; }\n",
+                               CBM_LANG_TSX, "t", "wrap.tsx");
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT_EQ(get_uses_any(r, "wrap"), 1);
@@ -2254,6 +2252,156 @@ TEST(go_uses_any_not_set) {
     ASSERT_NOT_NULL(r);
     ASSERT_FALSE(r->has_error);
     ASSERT_EQ(get_uses_any(r, "Process"), 0);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+ * Part A: method_signature extraction (TypeScript interface methods)
+ * ═══════════════════════════════════════════════════════════════════ */
+
+/* Single interface method declaration extracted as Method node (not Function). */
+TEST(ts_interface_method_single) {
+    CBMFileResult *r = extract("interface Repo<T> { findById(id: number): T; }\n",
+                               CBM_LANG_TYPESCRIPT, "t", "repo.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Method", "findById"));
+    /* Must NOT produce a ghost Function node alongside the Method node. */
+    ASSERT_FALSE(has_def(r, "Function", "findById"));
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Multiple interface method declarations, all extracted as Method nodes. */
+TEST(ts_interface_method_multiple) {
+    CBMFileResult *r = extract("interface Svc { start(): void; stop(): void; status(): string; }\n",
+                               CBM_LANG_TYPESCRIPT, "t", "svc.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Method", "start"));
+    ASSERT(has_def(r, "Method", "stop"));
+    ASSERT(has_def(r, "Method", "status"));
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Class method_definition still extracted as Method (regression check). */
+TEST(ts_class_method_definition_unchanged) {
+    CBMFileResult *r =
+        extract("class MyService { run(): void {} compute(x: number): number { return x; } }\n",
+                CBM_LANG_TYPESCRIPT, "t", "svc.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Method", "run"));
+    ASSERT(has_def(r, "Method", "compute"));
+    cbm_free_result(r);
+    PASS();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+ * Part B: interface field extraction + is_optional
+ * ═══════════════════════════════════════════════════════════════════ */
+
+/* Helper: find def by name and label, return is_optional flag (-1 if not found). */
+static int get_is_optional(CBMFileResult *r, const char *label, const char *name) {
+    for (int i = 0; i < r->defs.count; i++) {
+        if (strcmp(r->defs.items[i].label, label) == 0 &&
+            strcmp(r->defs.items[i].name, name) == 0) {
+            return r->defs.items[i].is_optional ? 1 : 0;
+        }
+    }
+    return -1; /* not found */
+}
+
+/* Required-only fields: all extracted, none with is_optional. */
+TEST(ts_interface_fields_required) {
+    CBMFileResult *r = extract("interface User { id: number; name: string; email: string; }\n",
+                               CBM_LANG_TYPESCRIPT, "t", "user.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Field", "id"));
+    ASSERT(has_def(r, "Field", "name"));
+    ASSERT(has_def(r, "Field", "email"));
+    ASSERT_EQ(get_is_optional(r, "Field", "id"), 0);
+    ASSERT_EQ(get_is_optional(r, "Field", "name"), 0);
+    ASSERT_EQ(get_is_optional(r, "Field", "email"), 0);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Optional-only fields: all extracted with is_optional = true. */
+TEST(ts_interface_fields_optional) {
+    CBMFileResult *r = extract("interface Config { timeout?: number; retries?: number; }\n",
+                               CBM_LANG_TYPESCRIPT, "t", "cfg.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Field", "timeout"));
+    ASSERT(has_def(r, "Field", "retries"));
+    ASSERT_EQ(get_is_optional(r, "Field", "timeout"), 1);
+    ASSERT_EQ(get_is_optional(r, "Field", "retries"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Mixed required and optional fields: correct is_optional per field. */
+TEST(ts_interface_fields_mixed) {
+    CBMFileResult *r = extract(
+        "interface Profile { id: number; nickname?: string; score: number; avatar?: string; "
+        "}\n",
+        CBM_LANG_TYPESCRIPT, "t", "profile.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Field", "id"));
+    ASSERT(has_def(r, "Field", "nickname"));
+    ASSERT(has_def(r, "Field", "score"));
+    ASSERT(has_def(r, "Field", "avatar"));
+    ASSERT_EQ(get_is_optional(r, "Field", "id"), 0);
+    ASSERT_EQ(get_is_optional(r, "Field", "nickname"), 1);
+    ASSERT_EQ(get_is_optional(r, "Field", "score"), 0);
+    ASSERT_EQ(get_is_optional(r, "Field", "avatar"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* TSX: field extraction works in .tsx files too. */
+TEST(tsx_interface_fields) {
+    CBMFileResult *r = extract("interface Props { label: string; disabled?: boolean; }\n",
+                               CBM_LANG_TSX, "t", "Btn.tsx");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Field", "label"));
+    ASSERT(has_def(r, "Field", "disabled"));
+    ASSERT_EQ(get_is_optional(r, "Field", "label"), 0);
+    ASSERT_EQ(get_is_optional(r, "Field", "disabled"), 1);
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Negative: index_signature [key: string]: V must NOT be extracted as Field. */
+TEST(ts_interface_index_sig_not_field) {
+    CBMFileResult *r = extract("interface Dict { [key: string]: number; size: number; }\n",
+                               CBM_LANG_TYPESCRIPT, "t", "dict.ts");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    /* "size" is a real property_signature — must be extracted */
+    ASSERT(has_def(r, "Field", "size"));
+    /* "key" is the index_signature param name — must NOT appear as a Field */
+    ASSERT_FALSE(has_def(r, "Field", "key"));
+    cbm_free_result(r);
+    PASS();
+}
+
+/* Negative: Go field extraction still works (regression — is_optional must stay false). */
+TEST(go_field_extraction_unchanged) {
+    CBMFileResult *r =
+        extract("type Point struct { X float64; Y float64 }\n", CBM_LANG_GO, "t", "geom.go");
+    ASSERT_NOT_NULL(r);
+    ASSERT_FALSE(r->has_error);
+    ASSERT(has_def(r, "Field", "X"));
+    ASSERT(has_def(r, "Field", "Y"));
+    ASSERT_EQ(get_is_optional(r, "Field", "X"), 0);
+    ASSERT_EQ(get_is_optional(r, "Field", "Y"), 0);
     cbm_free_result(r);
     PASS();
 }
@@ -2467,6 +2615,19 @@ SUITE(extraction) {
     RUN_TEST(ts_uses_any_negative_anybody);
     RUN_TEST(tsx_uses_any);
     RUN_TEST(go_uses_any_not_set);
+
+    /* method_signature extraction (TypeScript interface methods) */
+    RUN_TEST(ts_interface_method_single);
+    RUN_TEST(ts_interface_method_multiple);
+    RUN_TEST(ts_class_method_definition_unchanged);
+
+    /* interface field extraction + is_optional (TypeScript/TSX) */
+    RUN_TEST(ts_interface_fields_required);
+    RUN_TEST(ts_interface_fields_optional);
+    RUN_TEST(ts_interface_fields_mixed);
+    RUN_TEST(tsx_interface_fields);
+    RUN_TEST(ts_interface_index_sig_not_field);
+    RUN_TEST(go_field_extraction_unchanged);
 
     cbm_shutdown();
 }
